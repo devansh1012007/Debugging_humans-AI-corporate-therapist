@@ -1,0 +1,16 @@
+# The build context must not carry secrets, the database or the history of
+# the repository into the image.
+.git
+.gitignore
+.github
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+.env
+.env.*
+postgres_data/
+frontend/
+AI+RAG/vector_db*
+AI+RAG/*.pdf
+*.md

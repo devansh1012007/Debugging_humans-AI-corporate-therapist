@@ -1,46 +1,50 @@
 
 from rest_framework import permissions
-from django.db import connection
 from .models import OrgNode
-class IsHierarchicalSuperior(permissions.BasePermission):
-    '''def has_object_permission(self, request, view, obj):
-        # Allow Self
-        if request.user.org_node.id == obj.id:
-            return True
 
-        # need to chage it to orm
-        requester_id = request.user.org_node.id
-        query = """
-            WITH RECURSIVE subordinates AS (
-                SELECT id FROM app_1_orgnode WHERE parent_id = %s
-                UNION ALL
-                SELECT child.id FROM app_1_orgnode child
-                JOIN subordinates parent ON child.parent_id = parent.id
-            )
-            SELECT 1 FROM subordinates WHERE id = %s LIMIT 1;
-        """
-        with connection.cursor() as cursor:
-            cursor.execute(query, [requester_id, obj.id])
-            return bool(cursor.fetchone())'''
-        
-    
- 
+
+class IsHierarchicalSuperior(permissions.BasePermission):
+    """Object level permission for the organisation chart.
+
+    A requester may act on their own node and on any node below it, at any
+    depth.  The tree is walked level by level, so a manager keeps access to
+    the whole subtree below them.
+    """
 
     def has_object_permission(self, request, view, obj):
-        requester = request.user.org_node.id 
-        if not requester:# basic check if user has an id or not 
+        requester_node = getattr(request.user, "org_node", None)
+        if requester_node is None:
             return False
-        if request.user.org_node.id == obj.id:
+        if requester_node.id == obj.id:
             return True
-        def is_descendant(parent, target):
-            children_ids = list(OrgNode.objects.filter(parent_id=parent).values_list('id', flat=True))
-            if children_ids is not None:
-                for child in children_ids:
-                    if child == target.id:
-                        return True
-                #current = current.parent
-            return False
-    
-        return is_descendant(requester, obj)
-    
-    
+        return self._is_descendant(requester_node.id, obj.id)
+
+    @staticmethod
+    def descendant_ids(ancestor_id):
+        """The ids of every node below ``ancestor_id``.
+
+        The tree is walked level by level, so a manager keeps access to the
+        whole subtree below them.  A cycle in the tree must not turn the walk
+        into an endless loop.
+        """
+        descendants = set()
+        visited = {ancestor_id}
+        frontier = [ancestor_id]
+        while frontier:
+            children = list(
+                OrgNode.objects.filter(parent_id__in=frontier).values_list("id", flat=True)
+            )
+            if not children:
+                break
+            children = [child for child in children if child not in visited]
+            if not children:
+                break
+            visited.update(children)
+            descendants.update(children)
+            frontier = children
+        return descendants
+
+    @classmethod
+    def _is_descendant(cls, ancestor_id, target_id):
+        """Whether ``target_id`` sits somewhere below ``ancestor_id``."""
+        return target_id in cls.descendant_ids(ancestor_id)

@@ -1,0 +1,20 @@
+# The Django project ("app_1/" and "backend_AI_Corporate_therapist/").
+#
+# The image installs everything, see requirements.txt at the repository root.
+# This file is what the CI job and a local Django development environment need.
+
+# Django 5.2 is the version the migrations were generated with.
+Django>=5.2,<6.0
+djangorestframework
+djangorestframework-simplejwt
+dj-rest-auth
+django-allauth
+django-cors-headers
+django-apscheduler
+psycopg2-binary
+gunicorn
+
+# Shared with the AI service
+python-dotenv
+pydantic
+requests

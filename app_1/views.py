@@ -5,6 +5,7 @@ import math
 import os
 #from ollama import chat
 from rest_framework import viewsets, permissions, generics, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
@@ -23,7 +24,7 @@ from dj_rest_auth.registration.views import SocialLoginView
 
 from .models import (
     OrgNode, Tharipistneeded, UserHomepageDB, 
-    UserChatDB, TeamData, UserConsent, UserDrillDown, UserDashboard, 
+    UserChatDB, TeamData, UserConsent, UserDrillDown, UserDashboard, UserFeedback, 
     #UserChatSummary,UserPsycoData,UserPsycoDataHistory,UserPersonalityDataHistoric,UserPersonalityData
     UserPsycoProcessedData,UserPsycoProcessedDataHistory
 )
@@ -35,13 +36,18 @@ from .serializers import (
     #UserPsycoDataHistorySerializer,UserPersonalityDataSerializer,UserPersonalityDataHistoricSerializer,
     UserPsycoProcessedDataSerializer,UserPsycoProcessedDataHistorySerializer
 )
-from .Ai import therpy_ai_response, consiler_ai_responce, summarize_chat_history
+from .Ai import AIServiceError, therpy_ai_response, consiler_ai_responce, summarize_chat_history
 from .permissions import IsHierarchicalSuperior
 from .tasks import generate_drill_down_lists
 
 class ChatViewSet(viewsets.ModelViewSet):
     serializer_class = ChatSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    # The newest turns of a conversation are sent to the model as they are,
+    # everything older is summarised.  Both parts are bounded, so a long
+    # conversation cannot blow up the request.
+    RECENT_TOKEN_BUDGET = 2000
 
     def get_queryset(self):
         chat_id = self.request.query_params.get('chat_id')
@@ -64,30 +70,50 @@ class ChatViewSet(viewsets.ModelViewSet):
         history_obj = get_object_or_404(UserChatDB, chat=chat_session, owner=request.user)
         current_history = history_obj.content if isinstance(history_obj.content, list) else []
         
-        # Context Window Logic 
-        a = []
-        context_window = []
+        # Context Window Logic: the newest turns are kept as they are, the
+        # older ones are summarised.  The summary is flattened into the
+        # window, a nested summary is not a valid turn.
+        recent = []
         total_words = 0
-        
-        for chat in current_history:
+        cut = len(current_history)
+        for index in range(len(current_history) - 1, -1, -1):
+            chat = current_history[index]
+            if not isinstance(chat, dict):
+                # A malformed turn is skipped, it must not shift the border
+                # between the summarised and the kept turns.
+                continue
             msg_content = chat.get("content") or chat.get("message") or ""
-            
-            normalized_chat = chat.copy()
-            normalized_chat["content"] = msg_content
-            
-            words = msg_content.split()
-            total_words += len(words)
-            estimated_tokens = math.ceil(total_words * 1.5)
-            
-            a.append(normalized_chat)
-            
-            if estimated_tokens > 4000:
-                get_chat_summary = summarize_chat_history(current_history[:-len(a)])
-                context_window.append(get_chat_summary)
+            words = len(msg_content.split())
+            # The newest turn is always kept, even when it alone is bigger
+            # than the budget.
+            if recent and math.ceil((total_words + words) * 1.5) > self.RECENT_TOKEN_BUDGET:
                 break
-        
-        if not context_window:
-            context_window = a
+            recent.append(chat)
+            total_words += words
+            cut = index
+        recent.reverse()
+
+        older = current_history[:cut]
+        context_window = list(recent)
+
+        to_summarise = []
+        for chat in older:
+            if not isinstance(chat, dict):
+                continue
+            normalised = chat.copy()
+            normalised["content"] = chat.get("content") or chat.get("message") or ""
+            to_summarise.append(normalised)
+
+        if to_summarise:
+            try:
+                get_chat_summary = summarize_chat_history(to_summarise)
+            except AIServiceError as exc:
+                return Response(
+                    {"error": f"Could not summarise the conversation: {exc}"},
+                    status=503,
+                )
+            context_window = list(get_chat_summary) + list(recent)
+
         def stream_wrapper():
             full_reply = ""
             try:    
@@ -116,6 +142,9 @@ class ChatViewSet(viewsets.ModelViewSet):
                 history_obj.save()
 
             except Exception as e:
+                # The answer is streamed, so the status code is already sent.
+                # The failure is reported in the stream itself and nothing is
+                # stored: an empty answer must not look like a reply.
                 yield f"\n[Error: {str(e)}]"
 
         return StreamingHttpResponse(stream_wrapper(), headers={'Content-Type': 'text/plain'})
@@ -161,6 +190,10 @@ class UserDashboardViewSet(viewsets.ModelViewSet):
 class UserFeedbackViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = UserFeedbackSerializer
+
+    def get_queryset(self):
+        return UserFeedback.objects.filter(owner=self.request.user)
+
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
 
@@ -168,6 +201,13 @@ class UserConsentViewSet(viewsets.ModelViewSet):
     queryset = UserConsent.objects.all()
     serializer_class = UserConsentSerializer
     permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        # A consent record carries the IP address and the user agent, so it is
+        # only ever listed for the user it belongs to.
+        if not self.request.user.is_authenticated:
+            return UserConsent.objects.none()
+        return UserConsent.objects.filter(user=self.request.user)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -209,9 +249,42 @@ class UserConsentViewSet(viewsets.ModelViewSet):
 
 
 class OrgNodeViewSet(viewsets.ModelViewSet):
-    queryset = OrgNode.objects.all()
     serializer_class = OrgNodeSerializer
     permission_classes = [IsAuthenticated, IsHierarchicalSuperior]
+
+    def get_queryset(self):
+        """Only the nodes of the requester's own subtree are visible."""
+        user = self.request.user
+        if user.is_superuser:
+            return OrgNode.objects.all()
+        node = getattr(user, "org_node", None)
+        if node is None:
+            return OrgNode.objects.none()
+        node_ids = [node.id] + sorted(IsHierarchicalSuperior.descendant_ids(node.id))
+        return OrgNode.objects.filter(id__in=node_ids)
+
+    def perform_create(self, serializer):
+        # The organisation chart is administered: a normal user may not add
+        # nodes to it.
+        if not self.request.user.is_superuser:
+            raise PermissionDenied(
+                "only an administrator can change the organisation chart"
+            )
+        serializer.save()
+
+    def perform_update(self, serializer):
+        if not self.request.user.is_superuser:
+            raise PermissionDenied(
+                "only an administrator can change the organisation chart"
+            )
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if not self.request.user.is_superuser:
+            raise PermissionDenied(
+                "only an administrator can change the organisation chart"
+            )
+        instance.delete()
 
     @action(detail=True, methods=['get'])
     def health_dashboard(self, request, pk=None):
@@ -258,7 +331,7 @@ class OrgNodeViewSet(viewsets.ModelViewSet):
                 old_node.children.exclude(id=new_node.id).update(parent=new_node)
 
                 old_node.delete()
-                generate_drill_down_lists(new_node.OrgNode)
+                generate_drill_down_lists(new_node)
                 return Response({
                     "message": f"Success. {new_node.user.username} has replaced {old_node.user.username}."
                 })
@@ -301,9 +374,23 @@ class GoogleLogin(SocialLoginView):
         return response
     
 class TherapistNeededView(viewsets.ModelViewSet):
-    queryset = Tharipistneeded.objects.all()
     serializer_class = TherapistNeededSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        """The escalation records of the requester and of their team.
+
+        A record says that a person needs a real therapist, so a user only
+        sees their own record and a manager the records of their own subtree.
+        """
+        user = self.request.user
+        node = getattr(user, "org_node", None)
+        if node is None:
+            return Tharipistneeded.objects.filter(owner=user)
+        node_ids = [node.id] + sorted(IsHierarchicalSuperior.descendant_ids(node.id))
+        owners = User.objects.filter(org_node__id__in=node_ids)
+        return Tharipistneeded.objects.filter(owner__in=owners)
+
     def perform_create(self, serializer):
         serializer.save(
             owner=self.request.user, 

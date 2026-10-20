@@ -1,7 +1,18 @@
-from ollama import Client
-import os
+"""Generation of the personal and the team dashboard.
+
+The model is reached through the shared provider abstraction
+(``llm_providers.py`` at the repository root), so the same deployment can use
+the local runtime or OpenRouter.  The model is configured with
+``LLM_DASHBOARD_MODEL`` (``qwen2.5:3b-instruct`` by default).
+"""
+
 from typing import List
+
+from django.conf import settings
 from pydantic import BaseModel
+
+from llm_providers import PROVIDER_OPENROUTER, ProviderError, get_provider
+
 # this will be updated  soon
 class Problem(BaseModel):
     problem: str
@@ -40,11 +51,54 @@ class userDashboardLister(BaseModel):
 class TeamDashbordLister(BaseModel):
     policy_changes : list[policy_change]
     common_problems : List[Problem]
-    recommendations : List[recommendation]
+    recommendations : list[recommendation]
+
+
+class DashboardError(RuntimeError):
+    """Raised when a dashboard could not be generated."""
+
+
+def _dashboard_model(provider_name):
+    """The model used for the dashboard analyses.
+
+    The default depends on the provider: the local runtime uses an Ollama
+    model, OpenRouter uses a ``vendor/model`` id.  ``LLM_DASHBOARD_MODEL``
+    overrides both.
+    """
+    configured = getattr(settings, "LLM_DASHBOARD_MODEL", "")
+    if configured:
+        return configured
+    if provider_name == PROVIDER_OPENROUTER:
+        return "openai/gpt-4o-mini"
+    return "qwen2.5:3b-instruct"
+
+
+def _generate(schema, prompt):
+    """Ask the model for a JSON document and validate it against ``schema``."""
+    try:
+        provider = get_provider(getattr(settings, "LLM_PROVIDER", "") or None)
+        raw = provider.chat(
+            model=_dashboard_model(provider.name),
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.0,
+            json_schema=schema.model_json_schema(),
+        )
+    except ProviderError as exc:
+        # The model could not be reached or did not answer: the dashboard is
+        # not generated.  A programming error is not hidden behind this.
+        raise DashboardError(f"could not generate the dashboard: {exc}") from exc
+
+    try:
+        return schema.model_validate_json(raw)
+    except ValueError as exc:
+        raise DashboardError(
+            f"the model did not answer with a valid dashboard: {exc}"
+        ) from exc
+
 
 def UserDashboard_data(chats, exiting_data):
     exiting_data_str = str(exiting_data)
-    prompt = """   
+    prompt = """
     You are a personal mental health and wellness counselor.
 
     You will receive:
@@ -56,7 +110,7 @@ def UserDashboard_data(chats, exiting_data):
     CRITICAL: You MUST respond with ONLY a valid JSON object. No explanations, no preamble, no markdown formatting, no ```json``` tags. Just the raw JSON object.
 
     The JSON structure must be EXACTLY:
-    [{
+    {
         "positives": [
             {
                 "positive": "A positive observation about the person's mental health, coping strategies, or growth"
@@ -78,7 +132,7 @@ def UserDashboard_data(chats, exiting_data):
             "note":"add data you whould like to tell the ai who is going to work on the next data set"
         }
         ]
-    }]
+    }
 
     ANALYSIS GUIDELINES:
     1. **positives**: Highlight strengths and progress (3-6 items)
@@ -91,25 +145,13 @@ def UserDashboard_data(chats, exiting_data):
 
     Remember: Return ONLY the JSON object, nothing else.
     """
-    ai_url = os.environ.get('AI_CHAT_ENDPOINT_6',)
-    client = Client(host=ai_url)#timeout=httpx.Timeout(180.0) 
-    try:
-        response_obj = client.chat(model='qwen2.5:3b-instruct',
-                                   messages=[{'role': 'user', 'content': prompt}],
-                                   format=userDashboardLister.model_json_schema(),
-                                   )
-        output = userDashboardLister.model_validate_json(response_obj['message']['content'])
+    return _generate(userDashboardLister, prompt)
 
-
-    except Exception as e:
-        output = f"Error: {str(e)}"
-    return output
 
 def TeamDashboard_data(chats, exiting_data):
     exiting_data_str = str(exiting_data)
-    prompt = """   
-    You are an organizational psychologist and HR analyst. 
-
+    prompt = """
+    You are an organizational psychologist and HR analyst.
     You will receive:
     1. A list of problems faced by team members, along with solotion and there positives
     2. Ignore the possitive qualities and use the other data
@@ -121,32 +163,35 @@ def TeamDashboard_data(chats, exiting_data):
 
     The JSON structure must be EXACTLY:
     {
-        "policy_changes": 
-            [{
-                "title": "Brief policy title",
-                "description": "Detailed description of the policy change needed"
-            }]
-        ,
-        "common_problems": 
-            [{
-                "problem": "Short problem name",
-                "description": "Detailed description of the problem affecting the team"
-            }]
-        ,
-        "recommendations": 
-            [{
-                "recommendation": "Specific actionable recommendation for leadership"
-            }]
-                
+        "policy_changes":
+            [
+                {
+                    "title": "Brief policy title",
+                    "description": "Detailed description of the policy change needed"
+                }]
+            ,
+        "common_problems":
+            [
+                {
+                    "problem": "Short problem name",
+                    "description": "Detailed description of the problem affecting the team"
+                }]
+            ,
+        "recommendations":
+            [
+                {
+                    "recommendation": "Specific actionable recommendation for leadership"
+                }]
+
     }
 
     ANALYSIS GUIDELINES:
     1. **policy_changes**: Identify needed organizational policies (3-8 items)
        - Focus on preventive measures and cultural changes.(give more emphasise more on CULTURAL CHANGES )
-    
+
     2. **common_problems**: Identify recurring themes across team members (3-8 items)
        - Include severity indicators in descriptions
-    
+
     3. **recommendations**: Provide actionable next steps for managers (3-8 items)
        - Each should be specific and implementable
     """+f"""
@@ -156,16 +201,4 @@ def TeamDashboard_data(chats, exiting_data):
 
     Remember: Return ONLY the JSON object, nothing else.
     """
-    ai_url = os.environ.get('AI_CHAT_ENDPOINT_6')#'http://172.25.188.183:11434'
-    client = Client(host=ai_url,)#timeout=httpx.Timeout(180.0) 
-    try:
-        response_obj = client.chat(model='qwen2.5:3b-instruct',
-                                   messages=[{'role': 'user', 'content': prompt}],
-                                   format=TeamDashbordLister.model_json_schema(),
-                                   )
-        
-        output = TeamDashbordLister.model_validate_json(response_obj['message']['content'])
-
-    except Exception as e:
-        output = f"Error: {str(e)}"
-    return output
+    return _generate(TeamDashbordLister, prompt)

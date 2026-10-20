@@ -1,9 +1,27 @@
+# The AI service ("AI+RAG/ai_server.py") and the scripts that build the
+# FAISS store.
+#
+# The retrieval stack is only imported when RAG_ENABLED=true, so the service
+# starts without it.  For the tests only the light list is needed, see
+# requirements-test.txt in this directory.
+
+# Web framework
 fastapi
 uvicorn
-langchain
+
+# Provider abstraction (the shared module at the repository root)
+requests
+python-dotenv
+pydantic
+
+# Retrieval (only needed with RAG_ENABLED=true)
 langchain-community
 langchain-text-splitters
 langchain-huggingface
 faiss-cpu
 sentence-transformers
-requests
+numpy
+scikit-learn
+
+# The PDF loader of the build scripts needs pypdf
+pypdf

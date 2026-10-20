@@ -20,3 +20,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+
+# The FAISS store is built locally and must never be committed
+AI+RAG/vector_db*/

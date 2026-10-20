@@ -1,0 +1,11 @@
+# The dependencies the AI service tests need.
+#
+# The retrieval stack (faiss, sentence-transformers, torch) is imported
+# lazily and is not needed to run the tests: they run with the retrieval
+# bypassed.
+fastapi
+uvicorn
+pydantic
+requests
+httpx
+python-dotenv

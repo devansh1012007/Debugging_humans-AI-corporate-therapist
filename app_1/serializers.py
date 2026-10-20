@@ -19,6 +19,20 @@ class HomePageSerializer(serializers.ModelSerializer):
 
 class ChatSerializer(serializers.ModelSerializer):
     owner = serializers.HiddenField(default=serializers.CurrentUserDefault())
+
+    def validate_content(self, value):
+        """The chat content is a list of turns.
+
+        A malformed turn is not rejected here: the nightly jobs have to be
+        able to read whatever was stored.  It is only rejected when it is not
+        a list at all, because that breaks every consumer of the chat.
+        """
+        if not isinstance(value, list):
+            raise serializers.ValidationError(
+                "content must be a list of chat turns"
+            )
+        return value
+
     class Meta:
         model = UserChatDB
         fields = ['id', 'chat', 'content', 'owner']

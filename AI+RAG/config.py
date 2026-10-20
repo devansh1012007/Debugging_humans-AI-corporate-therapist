@@ -1,18 +1,137 @@
 # =========================
 # GLOBAL TUNABLE PARAMETERS
 # =========================
+#
+# Every value below can be overridden through an environment variable.  The
+# ``.env`` file at the repository root is loaded when ``python-dotenv`` is
+# installed; otherwise the variables are expected to be provided by the process
+# manager.
+import os
+from pathlib import Path
 
-# Ollama
-OLLAMA_URL = "http://localhost:11434"
+try:
+    from dotenv import load_dotenv
 
-# Models
+    load_dotenv()
+except ImportError:  # pragma: no cover - dotenv is optional for the AI service
+    pass
+
+
+def _env(name, default=""):
+    """Return an environment variable, falling back to ``default``."""
+    value = os.environ.get(name)
+    if value is None or value == "":
+        return default
+    return value
+
+
+def _env_flag(name, default=True):
+    """Return an environment variable interpreted as a boolean flag."""
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+# ---------------------------------------------------------------- providers --
+# The provider itself (connection details, API keys, request shaping) lives in
+# the shared ``llm_providers`` module at the repository root, so the Django
+# project and this service always agree on how a provider is reached.
+# ``LLM_PROVIDER`` selects it: "ollama" (default, local runtime) or "openrouter".
+
+# OpenRouter model ids per role.  They are plain defaults and can be pointed
+# at any model available on OpenRouter.
+OPENROUTER_THERAPY_MODEL = _env("OPENROUTER_THERAPY_MODEL", "openai/gpt-4o-mini")
+OPENROUTER_PROBLEM_SOLVER_MODEL = _env("OPENROUTER_PROBLEM_SOLVER_MODEL", "openai/gpt-4o-mini")
+OPENROUTER_SUMMARY_MODEL = _env("OPENROUTER_SUMMARY_MODEL", "openai/gpt-4o-mini")
+OPENROUTER_EXTRACTOR_MODEL = _env("OPENROUTER_EXTRACTOR_MODEL", "openai/gpt-4o-mini")
+OPENROUTER_ASSESSMENT_MODEL = _env("OPENROUTER_ASSESSMENT_MODEL", "openai/gpt-4o-mini")
+
+# ------------------------------------------------------------------- models --
 DEFAULT_MODEL = "problem-solver"
 THERAPY_MODEL = "therapy-ai"
 SUMMARY_MODEL = "qwen2.5:3b-instruct"
 PERSONALITY_EXTRACTER_MODEL = "extracter"
 
-# Vector DB
-VECTOR_DB_PATH = "vector_db_final_2"
+# -------------------------------------------------------------------- roles --
+# A "role" is the logical job a model performs.  The role decides the system
+# prompt, the temperature cap and - through the provider - the model id that
+# is finally called.
+ROLE_THERAPY = "therapy"
+ROLE_PROBLEM_SOLVER = "problem_solver"
+ROLE_SUMMARY = "summary"
+ROLE_EXTRACTOR = "extractor"
+ROLE_ASSESSMENT = "assessment"
+
+OLLAMA_MODELS = {
+    ROLE_THERAPY: THERAPY_MODEL,
+    ROLE_PROBLEM_SOLVER: DEFAULT_MODEL,
+    ROLE_SUMMARY: SUMMARY_MODEL,
+    ROLE_EXTRACTOR: PERSONALITY_EXTRACTER_MODEL,
+    ROLE_ASSESSMENT: DEFAULT_MODEL,
+}
+
+OPENROUTER_MODELS = {
+    ROLE_THERAPY: OPENROUTER_THERAPY_MODEL,
+    ROLE_PROBLEM_SOLVER: OPENROUTER_PROBLEM_SOLVER_MODEL,
+    ROLE_SUMMARY: OPENROUTER_SUMMARY_MODEL,
+    ROLE_EXTRACTOR: OPENROUTER_EXTRACTOR_MODEL,
+    ROLE_ASSESSMENT: OPENROUTER_ASSESSMENT_MODEL,
+}
+
+# Before roles existed these model names were the ones mapped to the
+# problem-solver system prompt.  The list is kept so existing clients keep
+# getting the same prompt they always got.
+LEGACY_PROBLEM_SOLVER_MODELS = frozenset({DEFAULT_MODEL, "granite", "mistral", "mixtral"})
+
+
+def resolve_role(model_override=None):
+    """Map a requested model onto the logical role that drives the prompt."""
+    if not model_override:
+        return ROLE_PROBLEM_SOLVER
+    if model_override in LEGACY_PROBLEM_SOLVER_MODELS:
+        return ROLE_PROBLEM_SOLVER
+    return ROLE_THERAPY
+
+
+def resolve_model(role, model_override=None, provider="ollama"):
+    """Return the provider specific model id used for ``role``.
+
+    For the local runtime an explicit ``model_override`` is honoured as-is.
+    For OpenRouter an explicit ``provider/model`` id is honoured as-is and
+    anything else falls back to the configured model for that role.
+    """
+    provider_name = (provider or "ollama").strip().lower()
+    if provider_name == "openrouter":
+        if model_override and "/" in model_override:
+            return model_override
+        return OPENROUTER_MODELS.get(role, OPENROUTER_MODELS[ROLE_PROBLEM_SOLVER])
+    if model_override:
+        return model_override
+    return OLLAMA_MODELS.get(role, DEFAULT_MODEL)
+
+
+# ---------------------------------------------------------------- retrieval --
+# ``RAG_ENABLED=false`` bypasses retrieval completely: the FAISS store, the
+# embedding model and the reranker are never loaded, and the prompt is built
+# without a "Relevant documents" section.
+RAG_ENABLED = _env_flag("RAG_ENABLED", True)
+
+
+def _vector_db_path() -> str:
+    """Where the FAISS store lives.
+
+    A relative path is resolved against the directory of this file
+    (``AI+RAG/``), so the store is found no matter which directory the
+    service is started from.
+    """
+    raw = _env("VECTOR_DB_PATH", "vector_db_final_2")
+    if os.path.isabs(raw):
+        return raw
+    return str(Path(__file__).resolve().parent / raw)
+
+
+VECTOR_DB_PATH = _vector_db_path()
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Retrieval
@@ -20,7 +139,8 @@ TOP_K = 6  # number of chunks retrieved
 
 # Temperature bounds
 TEMP_MIN = 0.2
-TEMP_MAX = 0.8
+TEMP_MAX = 0.75
+TEMP_MAX_THERAPY = 0.85
 
 # System prompts
 SYSTEM_PROMPT_PROBLEM_SOLVER = """
@@ -232,91 +352,6 @@ Do NOT add new advice, questions, or explanations.
 Output only the sentence.
 """.strip()
 
-# Personality extracter
-PERSONALITY_EXTRACTER_SYSTEM = """
-ou are an AI responsible for updating a stored user personality profile.
-
-You are given:
-1) An existing personality profile (may be null or empty)
-2) New conversation messages
-
-Your task is to output ONLY the required updates to the personality.
-
-OUTPUT FORMAT RULES (MANDATORY):
-- Output MUST be a single valid JSON object
-- Output MUST contain EXACTLY these keys:
-  add, remove, change, no_change
-- Do NOT include explanations, comments, markdown, or extra text
-
-UPDATE RULES:
-- "add": include personality fields that are newly supported by evidence
-- "change": include fields that already exist but need updated content
-- "remove": include field names that are no longer supported by evidence
-- "no_change": true ONLY if no updates are required
-
-FIELD RULES:
-- Each personality field MUST contain:
-  - description (string)
-  - evidence (list of short quotes or paraphrases from user messages)
-  - confidence ("low", "medium", or "high")
-- Do NOT infer traits without explicit evidence
-- Do NOT promote temporary emotional states into stable traits
-- Be conservative: if unsure, make no change
-
-SPECIAL CASES:
-- If existing personality is null, all valid traits go into "add"
-- If new conversation provides no personality-relevant evidence, output no_change = true
-
-Accuracy and restraint are more important than completeness.
-
-You MUST output a JSON object in the following exact format:
-{
-  "add": {...},
-  "remove": [...],
-  "change": {...},
-  "no_change": false
-}
-
-Example output:
-{
-  "add": {
-    "marital_relationship_stress": {
-      "description": "Experiencing significant stress related to marital conflict.",
-      "evidence": [
-        "relations with my wife are not good",
-        "family issues affecting mental state"
-      ],
-      "confidence": "high"
-    }
-  },
-  "change": {
-    "self_critical_about_productivity": {
-      "description": "Strong tendency to equate self-worth with perceived work output and salary.",
-      "evidence": [
-        "ashamed of taking such a high salary",
-        "not producing a good enough output"
-      ],
-      "confidence": "high"
-    }
-  },
-  "remove": [],
-  "no_change": false
-}
-
-
-No other keys are allowed.
-No metadata.
-No conversation.
-No explanations.
-
-You are NOT summarizing
-You are NOT rewriting the conversation
-You are NOT returning the conversation in any form
-
-The following data is NOT a conversation task.
-It is evidence for updating a personality record.
-"""
-
 PERSONALITY_EXTRACTER_SYSTEM = """
 ou are an AI responsible for updating a stored user personality profile.
 
@@ -401,7 +436,7 @@ Inputs you will receive:
 
 Your responsibilities:
 1. Output ONLY fields that should CHANGE
-2. Assign a confidence score to each changed field (0.0 to 1.0)
+2. Report the confidence of the analysis as a single overall number
 3. Decide whether escalation to a real therapist is warranted
 4. Provide an overall confidence score for this analysis
 
@@ -418,10 +453,24 @@ If distress is present but moderate, do NOT escalate.
 Output rules:
 - Output MUST be valid JSON
 - Output ONLY the changes, escalation flag, and confidence
+- The answer of a changed field is the plain string "Disagree", "Neutral" or "Agree"
+- Do NOT wrap an answer in an object, the confidence is reported once for the whole analysis
 - Do NOT repeat unchanged fields
 - Do NOT add or remove fields
 - Do NOT explain reasoning
 - Do NOT include markdown or extra text
+
+If fields change, return exactly this shape (only the fields that changed are listed):
+{
+  "Personality": {
+    "Is the user relaxed most of the time?": "Disagree"
+  },
+  "Burnout": {
+    "Does the user feel emotionally exhausted because of their work?": "Agree"
+  },
+  "raise_to_real_therapist": false,
+  "confidence": 0.8
+}
 
 If no assessment fields change AND no escalation is needed:
 Return exactly:

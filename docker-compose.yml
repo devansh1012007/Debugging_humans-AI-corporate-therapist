@@ -7,6 +7,10 @@ services:
       - POSTGRES_DB=django_db
       - POSTGRES_USER=django_user
       - POSTGRES_PASSWORD=django_pass
+    ports:
+      # Only the host needs the database, it is not published to the network.
+      # The host port is configurable, several projects share the machine.
+      - "127.0.0.1:${DB_PORT:-55450}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U django_user -d django_db"]
       interval: 10s
@@ -15,21 +19,88 @@ services:
       start_period: 10s
 
   web:
-    build: .
-    command: python manage.py runserver 0.0.0.0:8000
+    build:
+      context: .
+      # The Django image, without the retrieval stack.
+      target: django
+    # The migrations have to run before the server accepts requests.
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
     volumes:
       - .:/code
     ports:
-      - "8000:8000"
+      - "${WEB_PORT:-8010}:8000"
     environment:
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-change-me-in-production}
       - DB_NAME=django_db
       - DB_USER=django_user
       - DB_PASSWORD=django_pass
       - DB_HOST=db
       - DB_PORT=5432
-      - AI_SERVER_URL=http://26.217.98.105:8001/chat # http://26.217.98.105:8001/chat
+      # The AI service (see the ai-server service below).  Inside the compose
+      # network the service always listens on its default port.
+      - AI_CHAT_ENDPOINT=http://ai-server:8001
+      - AI_CHAT_ENDPOINT_2=http://ai-server:8001
+      - AI_CHAT_ENDPOINT_3=http://ai-server:8001
+      - AI_CHAT_ENDPOINT_4=http://ai-server:8001
+      - AI_CHAT_ENDPOINT_5=http://ai-server:8001
+      # The local model runtime used for the dashboard analyses.
+      - AI_CHAT_ENDPOINT_6=http://host.docker.internal:11434
+      - AI_SERVICE_TIMEOUT=${AI_SERVICE_TIMEOUT:-600}
+      # LLM provider: "ollama" (default) or "openrouter".
+      - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
+      - LLM_DASHBOARD_MODEL=${LLM_DASHBOARD_MODEL:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - OPENROUTER_HTTP_REFERER=${OPENROUTER_HTTP_REFERER:-}
+      - OPENROUTER_TITLE=${OPENROUTER_TITLE:-}
+      # The runtime runs on the host, not in the container: the loopback
+      # of the container is not the runtime.  OLLAMA_URL in the .env is the
+      # address for a process on the host.
+      - OLLAMA_URL=${CONTAINER_OLLAMA_URL:-http://host.docker.internal:11434}
     depends_on:
-    - db
+      db:
+        condition: service_healthy
+      ai-server:
+        condition: service_started
     extra_hosts:
+      # host.docker.internal only exists on Docker Desktop.
+      - "host.docker.internal:host-gateway"
 
-      - "ai-server:26.217.98.105"
+  ai-server:
+    build:
+      context: .
+      # The AI service image, with the retrieval stack.
+      target: ai
+    command: uvicorn ai_server:app --app-dir AI+RAG --host 0.0.0.0 --port 8001
+    volumes:
+      - .:/code
+    ports:
+      # The service is unauthenticated, so it is only reachable from the host.
+      - "127.0.0.1:${AI_PORT:-8011}:8001"
+    environment:
+      # Retrieval needs the FAISS store, which is not part of the repository.
+      # Set it to "true" and mount the vector store to use it.
+      - RAG_ENABLED=${RAG_ENABLED:-false}
+      # The store is built by the scripts in AI+RAG/.  A relative path is
+      # resolved against that directory, whatever the working directory is.
+      - VECTOR_DB_PATH=${VECTOR_DB_PATH:-vector_db_final_2}
+      - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
+      - LLM_TIMEOUT=${LLM_TIMEOUT:-600}
+      - LLM_PROVIDER_ALLOW_REQUEST_OVERRIDE=${LLM_PROVIDER_ALLOW_REQUEST_OVERRIDE:-false}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - OPENROUTER_HTTP_REFERER=${OPENROUTER_HTTP_REFERER:-}
+      - OPENROUTER_TITLE=${OPENROUTER_TITLE:-}
+      # The model per role, e.g. OPENROUTER_THERAPY_MODEL=openai/gpt-4o-mini
+      - OPENROUTER_THERAPY_MODEL=${OPENROUTER_THERAPY_MODEL:-}
+      - OPENROUTER_PROBLEM_SOLVER_MODEL=${OPENROUTER_PROBLEM_SOLVER_MODEL:-}
+      - OPENROUTER_SUMMARY_MODEL=${OPENROUTER_SUMMARY_MODEL:-}
+      - OPENROUTER_EXTRACTOR_MODEL=${OPENROUTER_EXTRACTOR_MODEL:-}
+      - OPENROUTER_ASSESSMENT_MODEL=${OPENROUTER_ASSESSMENT_MODEL:-}
+      # The runtime runs on the host, not in the container: the loopback
+      # of the container is not the runtime.  OLLAMA_URL in the .env is the
+      # address for a process on the host.
+      - OLLAMA_URL=${CONTAINER_OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      # host.docker.internal only exists on Docker Desktop.
+      - "host.docker.internal:host-gateway"
