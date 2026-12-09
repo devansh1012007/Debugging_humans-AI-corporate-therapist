@@ -245,7 +245,80 @@ def main() -> None:
             },
         )
 
-        # A fully synthetic assessment fixture belongs ONLY to the manager's\n        # own demo account. It exercises the personal report UI; it is not a\n        # diagnosis, validated screening result, or source of recommendations.\n        demo_note = "Synthetic demo value only; not a clinical interpretation."\n        big_five = {\n            "Neuroticism": {"raw_score": 22.0, "max_possible": 50, "level": "Average", "interpretation": demo_note},\n            "Extraversion": {"raw_score": 34.0, "max_possible": 50, "level": "Average", "interpretation": demo_note},\n            "Openness to Experience": {"raw_score": 39.0, "max_possible": 50, "level": "High", "interpretation": demo_note},\n            "Agreeableness": {"raw_score": 36.0, "max_possible": 50, "level": "High", "interpretation": demo_note},\n            "Conscientiousness": {"raw_score": 41.0, "max_possible": 50, "level": "High", "interpretation": demo_note},\n        }\n\n        def assessment_snapshot(depression_score: int, anxiety_score: int, stress_score: int, resilience_score: int) -> dict:\n            return {\n                "clinical_summary": {\n                    "overall_risk_level": "Illustrative",\n                    "active_clinical_flags": [],\n                    "recommendation": "Synthetic interface fixture only. This report does not assess health or provide clinical advice.",\n                },\n                "big_five": big_five,\n                "burnout": {\n                    "overall_burnout": "Illustrative sample only",\n                    "Emotional Exhaustion": {"score": 13, "max_possible": 54, "level": "Low", "interpretation": demo_note},\n                    "Depersonalization": {"score": 4, "max_possible": 30, "level": "Low", "interpretation": demo_note},\n                    "Personal Accomplishment": {"score": 34, "max_possible": 48, "level": "Average", "interpretation": demo_note},\n                },\n                "depression": {\n                    "total_score": depression_score,\n                    "max_possible": 52,\n                    "severity": "Minimal",\n                    "interpretation": demo_note,\n                    "item_scores": {"Sample item A": 1, "Sample item B": 0, "Sample item C": 1},\n                },\n                "anxiety": {\n                    "total_score": anxiety_score,\n                    "max_possible": 56,\n                    "severity": "Mild",\n                    "psychic_subscale_score": anxiety_score // 2,\n                    "somatic_subscale_score": anxiety_score - anxiety_score // 2,\n                    "interpretation": demo_note,\n                    "item_scores": {"Sample item A": 1, "Sample item B": 0, "Sample item C": 1},\n                },\n                "stress": {\n                    "total_score": stress_score,\n                    "max_possible": 40,\n                    "severity": "Mild",\n                    "interpretation": demo_note,\n                    "item_scores": {"Sample item A": 1, "Sample item B": 2, "Sample item C": 1},\n                },\n                "resilience": {\n                    "total_score": resilience_score,\n                    "max_possible": 40,\n                    "level": "Moderate",\n                    "interpretation": demo_note,\n                    "item_scores": {"Sample item A": 3, "Sample item B": 4, "Sample item C": 3},\n                },\n            }\n\n        current_assessment = assessment_snapshot(6, 8, 13, 29)\n        UserPsycoProcessedData.objects.update_or_create(\n            owner=manager_user,\n            defaults={"content": current_assessment},\n        )\n        assessment_history = [\n            {"date": "2026-10-20", **assessment_snapshot(10, 13, 17, 24)},\n            {"date": "2026-11-03", **assessment_snapshot(8, 10, 15, 26)},\n            {"date": "2026-11-17", **current_assessment},\n        ]\n        UserPsycoProcessedDataHistory.objects.update_or_create(\n            owner=manager_user,\n            defaults={"content": assessment_history},\n        )\n\n        # Only manager-visible aggregate team information is populated below.
+        # A fully synthetic assessment fixture belongs ONLY to the manager's
+        # own demo account. It exercises the personal report UI; it is not a
+        # diagnosis, validated screening result, or source of recommendations.
+        demo_note = "Synthetic demo value only; not a clinical interpretation."
+        big_five = {
+            "Neuroticism": {"raw_score": 22.0, "max_possible": 50, "level": "Average", "interpretation": demo_note},
+            "Extraversion": {"raw_score": 34.0, "max_possible": 50, "level": "Average", "interpretation": demo_note},
+            "Openness to Experience": {"raw_score": 39.0, "max_possible": 50, "level": "High", "interpretation": demo_note},
+            "Agreeableness": {"raw_score": 36.0, "max_possible": 50, "level": "High", "interpretation": demo_note},
+            "Conscientiousness": {"raw_score": 41.0, "max_possible": 50, "level": "High", "interpretation": demo_note},
+        }
+
+        def assessment_snapshot(depression_score: int, anxiety_score: int, stress_score: int, resilience_score: int) -> dict:
+            return {
+                "clinical_summary": {
+                    "overall_risk_level": "Illustrative",
+                    "active_clinical_flags": [],
+                    "recommendation": "Synthetic interface fixture only. This report does not assess health or provide clinical advice.",
+                },
+                "big_five": big_five,
+                "burnout": {
+                    "overall_burnout": "Illustrative sample only",
+                    "Emotional Exhaustion": {"score": 13, "max_possible": 54, "level": "Low", "interpretation": demo_note},
+                    "Depersonalization": {"score": 4, "max_possible": 30, "level": "Low", "interpretation": demo_note},
+                    "Personal Accomplishment": {"score": 34, "max_possible": 48, "level": "Average", "interpretation": demo_note},
+                },
+                "depression": {
+                    "total_score": depression_score,
+                    "max_possible": 52,
+                    "severity": "Minimal",
+                    "interpretation": demo_note,
+                    "item_scores": {"Sample item A": 1, "Sample item B": 0, "Sample item C": 1},
+                },
+                "anxiety": {
+                    "total_score": anxiety_score,
+                    "max_possible": 56,
+                    "severity": "Mild",
+                    "psychic_subscale_score": anxiety_score // 2,
+                    "somatic_subscale_score": anxiety_score - anxiety_score // 2,
+                    "interpretation": demo_note,
+                    "item_scores": {"Sample item A": 1, "Sample item B": 0, "Sample item C": 1},
+                },
+                "stress": {
+                    "total_score": stress_score,
+                    "max_possible": 40,
+                    "severity": "Mild",
+                    "interpretation": demo_note,
+                    "item_scores": {"Sample item A": 1, "Sample item B": 2, "Sample item C": 1},
+                },
+                "resilience": {
+                    "total_score": resilience_score,
+                    "max_possible": 40,
+                    "level": "Moderate",
+                    "interpretation": demo_note,
+                    "item_scores": {"Sample item A": 3, "Sample item B": 4, "Sample item C": 3},
+                },
+            }
+
+        current_assessment = assessment_snapshot(6, 8, 13, 29)
+        UserPsycoProcessedData.objects.update_or_create(
+            owner=manager_user,
+            defaults={"content": current_assessment},
+        )
+        assessment_history = [
+            {"date": "2026-10-20", **assessment_snapshot(10, 13, 17, 24)},
+            {"date": "2026-11-03", **assessment_snapshot(8, 10, 15, 26)},
+            {"date": "2026-11-17", **current_assessment},
+        ]
+        UserPsycoProcessedDataHistory.objects.update_or_create(
+            owner=manager_user,
+            defaults={"content": assessment_history},
+        )
+
+        # Only manager-visible aggregate team information is populated below.
         # No subordinate UserDashboard, UserChatDB, or assessment records exist.
         TeamData.objects.update_or_create(
             node=manager_node,
