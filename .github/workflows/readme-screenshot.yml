@@ -1,59 +1,159 @@
-name: Capture MindSpace README screenshot
+name: Capture MindSpace manager screenshots
 
 on:
   push:
     paths:
       - ".github/workflows/readme-screenshot.yml"
+      - "scripts/seed_manager_demo.py"
+      - "scripts/capture_manager_screenshots.py"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: mindspace-readme-screenshot
+  group: mindspace-manager-readme-screenshots
   cancel-in-progress: false
 
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
+    services:
+      db:
+        image: postgres:15
+        env:
+          POSTGRES_DB: mindspace_demo_ci
+          POSTGRES_USER: django_user
+          POSTGRES_PASSWORD: mindspace-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U django_user -d mindspace_demo_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DJANGO_SECRET_KEY: mindspace-readme-screenshot-only-secret
+      DB_NAME: mindspace_demo_ci
+      DB_USER: django_user
+      DB_PASSWORD: mindspace-ci-only
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      RAG_ENABLED: "false"
+      LLM_PROVIDER: ollama
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Chromium
+          cache: pip
+          cache-dependency-path: requirements-django.txt
+
+      - name: Install Django runtime and browser capture dependencies
         run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-django.txt
           python -m pip install playwright
           python -m playwright install --with-deps chromium
-      - name: Capture the public prototype page
+
+      - name: Apply migrations to the isolated screenshot database
+        run: python manage.py migrate --noinput
+
+      - name: Seed the synthetic manager and aggregate team fixtures
+        env:
+          MINDSPACE_SCREENSHOT_DEMO: "1"
+          MINDSPACE_CREDENTIALS_PATH: ${{ runner.temp }}/mindspace-demo-credentials.json
+        run: python scripts/seed_manager_demo.py
+
+      - name: Start the local Django API
         run: |
-          python scripts/capture_public_page.py \
-            https://aicorporatetherapist.vercel.app/ \
-            docs/screenshots/mindspace-public-prototype.png
-      - name: Embed screenshot in README
+          nohup python manage.py runserver 127.0.0.1:8000 > /tmp/mindspace-django.log 2>&1 &
+          echo $! > /tmp/mindspace-django.pid
+          for i in $(seq 1 60); do
+            if curl --silent --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8000/ | grep -Eq "^(200|301|302|403)$"; then
+              break
+            fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8000/ >/dev/null
+
+      - name: Point a temporary frontend copy at the local API
+        run: |
+          mkdir -p /tmp/mindspace-frontend
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("frontend/index.html").read_text(encoding="utf-8")
+          old = "https://guitars-orange-xbox-adopted.trycloudflare.com"
+          if old not in source:
+              raise SystemExit("Expected development API URL was not found in frontend/index.html")
+          source = source.replace(old, "http://127.0.0.1:8000")
+          Path("/tmp/mindspace-frontend/index.html").write_text(source, encoding="utf-8")
+          PY
+          nohup python -m http.server 4173 --bind 127.0.0.1 --directory /tmp/mindspace-frontend > /tmp/mindspace-frontend.log 2>&1 &
+          echo $! > /tmp/mindspace-frontend.pid
+          for i in $(seq 1 30); do
+            curl --silent --fail http://127.0.0.1:4173/ >/dev/null && break
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:4173/ >/dev/null
+
+      - name: Capture the manager home, team roster, and two subordinate views
+        run: |
+          python scripts/capture_manager_screenshots.py \
+            --frontend-url http://127.0.0.1:4173/ \
+            --api-url http://127.0.0.1:8000 \
+            --credentials "${{ runner.temp }}/mindspace-demo-credentials.json" \
+            --output-dir docs/screenshots
+
+      - name: Update README with the manager screenshot gallery
         run: |
           python - <<'PY'
           from pathlib import Path
-          p=Path("README.md"); s=p.read_text(encoding="utf-8")
-          block="""## Public prototype preview
+          path = Path("README.md")
+          text = path.read_text(encoding="utf-8")
+          start = text.find("## Public prototype preview")
+          if start < 0:
+              start = text.find("## Manager workspace preview")
+          end = text.find("\n## Product intent", start)
+          if start < 0 or end < 0:
+              raise SystemExit("Could not locate the README screenshot section boundaries")
+          gallery = """## Manager workspace preview
 
-          The following image is a browser capture of the currently published Vercel prototype. The page is shown for portfolio context only; it does not imply production, clinical, privacy, or security readiness. Review the limitations and deployment blockers below before using the application.
+          These screenshots are captured from the application running locally in CI, signed in as the seeded engineering manager **Arjun Singh**. **Every name and record shown is synthetic developer/demo data.** The manager view shows the manager's own demo dashboard and team-level aggregate summaries for direct reports. It does not expose subordinate chat transcripts or individual psychometric/clinical assessment records.
 
-          ![MindSpace public prototype landing page](docs/screenshots/mindspace-public-prototype.png)
+          ### Manager dashboard
 
+          ![MindSpace manager dashboard with synthetic developer data](docs/screenshots/mindspace-manager-home.png)
+
+          ### Team overview and direct reports
+
+          ![Manager team overview and direct-report roster](docs/screenshots/mindspace-manager-team-overview.png)
+
+          ### Direct report — Microservices
+
+          ![Aggregated Microservices team view](docs/screenshots/mindspace-sanjay-team.png)
+
+          ### Direct report — API Gateway
+
+          ![Aggregated API Gateway team view](docs/screenshots/mindspace-pooja-team.png)
           """
-          if "docs/screenshots/mindspace-public-prototype.png" not in s:
-              marker="## Product intent"
-              if marker not in s: raise SystemExit("README insertion point missing")
-              s=s.replace(marker,block+marker,1)
-              p.write_text(s,encoding="utf-8")
+          path.write_text(text[:start] + gallery + text[end:], encoding="utf-8")
           PY
-      - name: Commit screenshot and README
+
+      - name: Commit screenshots and README
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/screenshots/mindspace-public-prototype.png README.md
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "docs: add public MindSpace prototype screenshot"
+          git add \
+            README.md \
+            docs/screenshots/mindspace-manager-home.png \
+            docs/screenshots/mindspace-manager-team-overview.png \
+            docs/screenshots/mindspace-sanjay-team.png \
+            docs/screenshots/mindspace-pooja-team.png
+          if git diff --cached --quiet; then
+            echo "No screenshot changes to commit."
+            exit 0
+          fi
+          git commit -m "docs: add MindSpace manager walkthrough screenshots"
           git push
