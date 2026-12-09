@@ -1,5 +1,7 @@
 # MindSpace — AI-Assisted Workplace Wellbeing Prototype
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 [![CI](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/tests.yml/badge.svg)](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/tests.yml)
 [![Release workflow](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/.github/workflows/docker-publish.yml/badge.svg)](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/.github/workflows/docker-publish.yml)
 
@@ -106,7 +108,9 @@ This software must not be presented or used as a therapist, diagnostic system, m
 
 ## License
 
-No root-level `LICENSE` file is currently present. Until an explicit license is added, reuse and redistribution permissions should not be assumed.
+This project is licensed under the **MIT License**. You may use, modify, distribute, and sublicense the project in accordance with the terms in [`LICENSE`](LICENSE).
+
+Third-party dependencies, model weights, datasets, and other bundled assets may be governed by separate licenses. See their respective notices and terms.
 
 ## Repository metadata, releases, and deployment
 
