@@ -109,7 +109,7 @@ def main() -> None:
             page.get_by_role("heading", name="Clinical Assessment Report").wait_for(
                 state="visible", timeout=30000
             )
-            page.get_by_text("Illustrative", exact=True).wait_for(
+            page.get_by_text("Illustrative", exact=True).first.wait_for(
                 state="visible", timeout=15000
             )
         except PlaywrightTimeoutError as exc:
