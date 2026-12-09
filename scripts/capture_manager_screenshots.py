@@ -18,7 +18,7 @@ def watermark(page) -> None:
           if (old) old.remove();
           const label = document.createElement("div");
           label.id = "mindspace-demo-watermark";
-          label.textContent = "DEMO DATA  •  SYNTHETIC";
+          label.textContent = "SYNTHETIC DEMO  •  NOT A CLINICAL REPORT";
           Object.assign(label.style, {
             position: "fixed",
             top: "14px",
@@ -98,9 +98,9 @@ def main() -> None:
             animations="disabled",
         )
 
-        # Capture the manager's own assessment workspace. The isolated demo
-        # intentionally has no psychometric records, so this shows the real
-        # empty state rather than inventing clinical-looking scores.
+        # Capture only the manager's own assessment record. This fixture is
+        # synthetic and explicitly watermarked; no subordinate assessment
+        # records are created or exposed to the manager.
         assessment_view = page.get_by_role("button", name=re.compile("Assessment"))
         if assessment_view.count() == 0:
             page.locator("aside button").first.click()
@@ -109,10 +109,21 @@ def main() -> None:
         page.get_by_role("heading", name="Psychometric Assessment").wait_for(
             state="visible", timeout=30000
         )
-        page.get_by_role("heading", name="No Assessment Data").wait_for(
+        page.get_by_role("heading", name="Clinical Assessment Report").wait_for(
+            state="visible", timeout=15000
+        )
+        page.get_by_text("Illustrative", exact=True).wait_for(
             state="visible", timeout=15000
         )
         save(page, output_dir / "mindspace-manager-assessment.png")
+
+        # Show the manager's synthetic history view as a separate screenshot.
+        page.get_by_role("button", name="Historical Trends").click()
+        page.wait_for_function(
+            "document.querySelectorAll('#psych-tab-content canvas').length > 0",
+            timeout=30000,
+        )
+        save(page, output_dir / "mindspace-manager-assessment-history.png")
 
         # Expand the app navigation so the team path is clearly visible.
         team_view = page.get_by_role("button", name=re.compile("Team View"))
@@ -178,6 +189,7 @@ def main() -> None:
     expected = [
         "mindspace-manager-home.png",
         "mindspace-manager-assessment.png",
+        "mindspace-manager-assessment-history.png",
         "mindspace-manager-team-overview.png",
         "mindspace-sanjay-team.png",
         "mindspace-pooja-team.png",
