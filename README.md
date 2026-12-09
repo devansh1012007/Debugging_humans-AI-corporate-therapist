@@ -1,6 +1,7 @@
 # MindSpace — AI-Assisted Workplace Wellbeing Prototype
 
 [![CI](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/tests.yml/badge.svg)](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/tests.yml)
+[![Release workflow](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/.github/workflows/docker-publish.yml/badge.svg)](https://github.com/devansh1012007/Debugging_humans-AI-corporate-therapist/actions/workflows/.github/workflows/docker-publish.yml)
 
 MindSpace is an experimental web application exploring AI-assisted workplace wellbeing support. It combines a Django application, a separate FastAPI-based AI service, PostgreSQL persistence, and a browser interface for conversations and wellbeing-oriented dashboards.
 
