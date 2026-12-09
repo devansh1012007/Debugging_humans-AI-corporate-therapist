@@ -4,7 +4,7 @@
 # This file is what the CI job and a local Django development environment need.
 
 # Django 5.2 is the version the migrations were generated with.
-Django>=5.2,<6.0
+Django>=6.1.4,<7.0
 djangorestframework
 djangorestframework-simplejwt
 dj-rest-auth
