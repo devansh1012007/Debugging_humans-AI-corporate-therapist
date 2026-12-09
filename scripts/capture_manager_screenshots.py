@@ -92,11 +92,7 @@ def main() -> None:
             ) from exc
 
         # Capture the manager's own seeded developer-profile summary first.
-        page.screenshot(
-            path=str(output_dir / "mindspace-manager-home.png"),
-            full_page=True,
-            animations="disabled",
-        )
+        save(page, output_dir / "mindspace-manager-home.png")
 
         # Capture only the manager's own assessment record. This fixture is
         # synthetic and explicitly watermarked; no subordinate assessment
@@ -109,12 +105,38 @@ def main() -> None:
         page.get_by_role("heading", name="Psychometric Assessment").wait_for(
             state="visible", timeout=30000
         )
-        page.get_by_role("heading", name="Clinical Assessment Report").wait_for(
-            state="visible", timeout=15000
-        )
-        page.get_by_text("Illustrative", exact=True).wait_for(
-            state="visible", timeout=15000
-        )
+        try:
+            page.get_by_role("heading", name="Clinical Assessment Report").wait_for(
+                state="visible", timeout=30000
+            )
+            page.get_by_text("Illustrative", exact=True).wait_for(
+                state="visible", timeout=15000
+            )
+        except PlaywrightTimeoutError as exc:
+            visible = page.locator("#psych-tab-content").inner_text(timeout=10000)
+            api_state = page.evaluate(
+                """async () => {
+                  const base = typeof API_BASE === "undefined" ? "" : API_BASE;
+                  const token = localStorage.getItem("access_token");
+                  const headers = token ? { Authorization: "Bearer " + token } : {};
+                  const [current, history] = await Promise.all([
+                    fetch(base + "/UserPsycoProcessedData/", { headers }).then(async r => ({ status: r.status, body: await r.text() })),
+                    fetch(base + "/UserPsycoProcessedDataHistory/", { headers }).then(async r => ({ status: r.status, body: await r.text() }))
+                  ]);
+                  return {
+                    current_status: current.status,
+                    current_body: current.body.slice(0, 1200),
+                    history_status: history.status,
+                    history_body: history.body.slice(0, 800)
+                  };
+                }"""
+            )
+            raise RuntimeError(
+                "Manager assessment did not render. Visible section: "
+                + visible[:1200]
+                + " | API: "
+                + json.dumps(api_state)[:2600]
+            ) from exc
         save(page, output_dir / "mindspace-manager-assessment.png")
 
         # Show the manager's synthetic history view as a separate screenshot.
