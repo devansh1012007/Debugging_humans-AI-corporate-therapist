@@ -17,6 +17,12 @@ These screenshots are captured from the application running locally in CI, signe
 
 ![MindSpace manager dashboard with synthetic developer data](docs/screenshots/mindspace-manager-home.png)
 
+### Manager assessment workspace
+
+![MindSpace manager assessment page showing the empty demo state](docs/screenshots/mindspace-manager-assessment.png)
+
+The assessment page is shown in its genuine empty state. The screenshot fixture deliberately does not fabricate psychometric scores or clinical-looking results; no subordinate assessment data is exposed.
+
 ### Team overview and direct reports
 
 ![Manager team overview and direct-report roster](docs/screenshots/mindspace-manager-team-overview.png)
