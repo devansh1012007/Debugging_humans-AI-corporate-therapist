@@ -9,6 +9,12 @@ MindSpace is an experimental web application exploring AI-assisted workplace wel
 
 This repository is a **prototype**, not a clinical product or a production-ready employee monitoring system.
 
+## Public prototype preview
+
+The following image is a browser capture of the currently published Vercel prototype. The page is shown for portfolio context only; it does not imply production, clinical, privacy, or security readiness. Review the limitations and deployment blockers below before using the application.
+
+![MindSpace public prototype landing page](docs/screenshots/mindspace-public-prototype.png)
+
 ## Product intent
 
 The project explores three workflow areas:
