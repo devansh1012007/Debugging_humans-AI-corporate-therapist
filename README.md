@@ -45,7 +45,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-The default Compose configuration binds PostgreSQL and the unauthenticated AI-service port to host loopback. The local LLM runtime is expected to be available to the containers through the configured host address. Configure provider credentials and model settings through environment variables; never commit API keys or production secrets.
+The default Compose configuration binds PostgreSQL and the unauthenticated AI-service port to host loopback. The local LLM runtime is expected to be available to the containers through the configured host address. Configure provider credentials and model settings through environment variables; never commit API keys or production secrets. For manual Django startup, point the database variables at a reachable PostgreSQL instance (for example, `DB_HOST=127.0.0.1` and `DB_PORT=5432`) and set the database name, user, and password explicitly.
 
 For manual setup, install the dependency sets documented in the repository:
 
@@ -53,6 +53,8 @@ For manual setup, install the dependency sets documented in the repository:
 pip install -r requirements-django.txt
 pip install -r "AI+RAG/requirements-test.txt"
 
+export DB_NAME=django_db DB_USER=django_user DB_PASSWORD=django_pass
+export DB_HOST=127.0.0.1 DB_PORT=5432
 python manage.py migrate
 python manage.py runserver 127.0.0.1:8000
 ```
