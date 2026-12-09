@@ -98,6 +98,11 @@ This software must not be presented or used as a therapist, diagnostic system, m
 
 **Deployment blocker:** the current repository snapshot includes development-only Django settings, including `DEBUG = True` and a wildcard `ALLOWED_HOSTS` entry, and the AI service is unauthenticated. The frontend also contains a hard-coded tunnel URL. These must be addressed and independently reviewed before any public or sensitive-data deployment. The local Compose bindings do not make the application production-safe.
 
+## Project governance
+
+- [Contributing guidelines](CONTRIBUTING.md)
+- [Security policy and private vulnerability reporting](SECURITY.md)
+
 ## License
 
 No root-level `LICENSE` file is currently present. Until an explicit license is added, reuse and redistribution permissions should not be assumed.
