@@ -120,7 +120,7 @@ jobs:
               raise SystemExit("Could not locate the README screenshot section boundaries")
           gallery = """## Manager workspace preview
 
-          These screenshots are captured from the application running locally in CI, signed in as the seeded engineering manager **Arjun Singh**. **Every name and record shown is synthetic developer/demo data.** The manager view shows the manager's own demo dashboard and team-level aggregate summaries for direct reports. It does not expose subordinate chat transcripts or individual psychometric/clinical assessment records.
+          These screenshots are captured from the locally running app while signed in as the synthetic engineering manager **Arjun Singh**. **Every name and record is fictional CI demo data.** The assessment report and trend history belong only to this demo manager account. Direct-report views contain team-level aggregates only; no subordinate assessment records or chat transcripts are seeded or displayed.
 
           ### Manager dashboard
 
