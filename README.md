@@ -1,145 +1,99 @@
-AI Corporate Therapist (MindSpace)
+# MindSpace — AI-Assisted Workplace Wellbeing Prototype
 
-The Problem We Are Solving
---------------------------
+MindSpace is an experimental web application exploring AI-assisted workplace wellbeing support. It combines a Django application, a separate FastAPI-based AI service, PostgreSQL persistence, and a browser interface for conversations and wellbeing-oriented dashboards.
 
-Workplace Burnout & Stigma: Employees often hesitate to seek traditional therapy due to cost, stigma, or scheduling. We provide immediate, private, first-line AI emotional support.
+This repository is a **prototype**, not a clinical product or a production-ready employee monitoring system.
 
-Systemic Blind Spots: Management frequently misses early signs of team fatigue and communication breakdowns. We provide aggregated, anonymized insights into organizational health.
+## Product intent
 
-Crisis Escalation: AI isn't a silver bullet. We actively track user distress and seamlessly flag when a human therapist is required.
+The project explores three workflow areas:
 
-Core Features
--------------
+- **Individual support conversations:** a user-facing chat interface with configurable conversation modes and session history.
+- **Wellbeing signals:** personal summaries and dashboard views based on application data.
+- **Organizational views:** aggregate team-level indicators intended to help explore patterns in workplace wellbeing.
 
-Personalized AI Therapy: Real-time, streaming AI chat with different modes (Therapy, Counsellor) tailored to user history.
+The code also includes an escalation-oriented workflow. That mechanism should be treated as an experimental flag, not as a validated crisis detector or a substitute for a trained professional.
 
-Psychological Tracking: Dashboards that track emotional balance, personality data, and daily wellness snapshots.
+## Architecture
 
-Organizational Insights: Manager-level drill-downs to view team cohesion metrics based on corporate hierarchy (without exposing individual private chats).
-
-Human Intervention Flagging: A built-in system to detect and escalate users who need real human psychiatric help.
-
-Architecture & Tech Stack
--------------------------
-
-Frontend: Plain HTML, CSS (Tailwind), and Vanilla JavaScript (index.html, mindspace_landing.html). No React or npm build required.
-
-Backend: Django Rest Framework running locally, handling secure JWT authentication, user data, and session histories.
-
-Database: PostgreSQL containerized via Docker.
-
-AI Microservice: An external/local FastAPI server utilizing Langchain, HuggingFace, and FAISS for Retrieval-Augmented Generation (RAG). The retrieval is optional, see "Bypassing the retrieval".
-
-LLM Providers: The model is reached through a small provider abstraction (`llm_providers.py`) that supports the local Ollama runtime (default) and OpenRouter. The provider is selected with the `LLM_PROVIDER` environment variable.
-
-Running the whole stack with Docker
------------------------------------
-
-```
-docker compose up -d          # database, Django and the AI service
+```mermaid
+flowchart LR
+    B["Browser UI"] --> DJ["Django REST application"]
+    DJ --> DB[("PostgreSQL")]
+    DJ --> AI["FastAPI AI service"]
+    AI --> LLM["Ollama / OpenRouter"]
+    AI --> RAG["Optional FAISS retrieval"]
+    DJ --> DASH["Personal and team dashboards"]
 ```
 
-The Django container applies the migrations before it starts, the AI service listens on
-`127.0.0.1:8011` (it is unauthenticated, so it is not published to the network) and Django on
-`:8010`. The Postgres container is bound to `127.0.0.1:55450` for the same reason.
+| Component | Role |
+|---|---|
+| `frontend/` | Browser interface built with HTML, Tailwind CSS, and JavaScript |
+| `backend_AI_Corporate_therapist/` and `app_1/` | Django REST application, authentication, user/session data, and application workflows |
+| `AI+RAG/` | FastAPI AI service and optional retrieval pipeline |
+| `llm_providers.py` | Provider abstraction for local Ollama and OpenRouter |
+| `docker-compose.yml` | Local PostgreSQL, Django, and AI-service containers |
 
-The ports are read from the `.env` file (`WEB_PORT`, `AI_PORT`, `DB_PORT`).  Several projects
-share the same machine, so every project uses its own range - change the three variables in
-`.env` if something else already listens on them.
+## Run the local stack
 
-The two images are built from the same file: the `django` target only carries the Django
-dependencies, the `ai` target adds the retrieval stack (torch is installed as the CPU build,
-the CUDA wheels are not needed).
+The Compose configuration starts PostgreSQL, the Django application, and the AI service:
 
-Localhost Setup Guide
----------------------
-
-1. Install the dependencies
-```
-pip install -r requirements.txt                # everything
-pip install -r requirements-django.txt          # only the Django project
-pip install -r "AI+RAG/requirements-test.txt"  # only what the AI service tests need
+```bash
+docker compose up -d --build
+docker compose ps
 ```
 
-2. Start the Database
-Run the provided Docker Compose file to spin up the PostgreSQL database:
-```
-docker compose up -d db
-```
+The default Compose configuration binds PostgreSQL and the unauthenticated AI-service port to host loopback. The local LLM runtime is expected to be available to the containers through the configured host address. Configure provider credentials and model settings through environment variables; never commit API keys or production secrets.
 
-3. Start the AI Server
-Navigate to the AI+RAG folder and start the FastAPI microservice on your localhost (typically port 8001):
-```
-uvicorn ai_server:app --host 0.0.0.0 --port 8001
-```
+For manual setup, install the dependency sets documented in the repository:
 
-4. Start the Django Backend
-Apply migrations and start the Django server on your localhost:
-```
+```bash
+pip install -r requirements-django.txt
+pip install -r "AI+RAG/requirements-test.txt"
+
 python manage.py migrate
-python manage.py runserver 0.0.0.0:8000
+python manage.py runserver 127.0.0.1:8000
 ```
 
-5. Launch the Frontend
-Since the frontend is pure HTML/JS, simply open frontend/index.html or frontend/mindspace_landing.html directly in any web browser to start using the application. Point `API_BASE` (frontend/index.html) at `http://localhost:8000`.
+The AI service can be started separately from the repository root:
 
-Configuration
--------------
-
-All settings are environment variables; they can be put in a `.env` file in the repository root.
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `DJANGO_SECRET_KEY` | – | required, Django refuses to boot without it |
-| `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | `postgres` / `postgres` / `mysecreatpassword` / `db` / `5432` | PostgreSQL connection |
-| `AI_CHAT_ENDPOINT` … `AI_CHAT_ENDPOINT_5` | – | base URL of the AI service, one per endpoint (chat, problem solver, summariser, personality, assessment) |
-| `AI_CHAT_ENDPOINT_6` | – | legacy name for the local model runtime host |
-| `AI_SERVICE_TIMEOUT` | `600` | timeout of the Django → AI service calls, in seconds |
-| `LLM_PROVIDER` | `ollama` | `ollama` or `openrouter` |
-| `OLLAMA_URL` | `http://localhost:11434` | base URL of the local model runtime |
-| `OPENROUTER_API_KEY` | – | required when `LLM_PROVIDER=openrouter` |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter API base URL |
-| `OPENROUTER_HTTP_REFERER` / `OPENROUTER_TITLE` | – | optional OpenRouter headers |
-| `OPENROUTER_THERAPY_MODEL` … `OPENROUTER_ASSESSMENT_MODEL` | `openai/gpt-4o-mini` | model per role |
-| `LLM_DASHBOARD_MODEL` | provider specific | model for the nightly dashboard analyses |
-| `LLM_TIMEOUT` | `600` | timeout of the model calls, in seconds |
-| `LLM_PROVIDER_ALLOW_REQUEST_OVERRIDE` | `false` | let a request pick its own provider (off: the service is unauthenticated) |
-| `RAG_ENABLED` | `true` (`false` in compose) | set to `false` to bypass the retrieval entirely |
-| `VECTOR_DB_PATH` | `vector_db_final_2` | FAISS store used for the retrieval (the build scripts in `AI+RAG/` write `vector_db` / `vector_db_final`) |
-
-A minimal `.env` for a local run:
-
-```
-DJANGO_SECRET_KEY=change-me
-DB_NAME=django_db
-DB_USER=django_user
-DB_PASSWORD=django_pass
-DB_HOST=127.0.0.1
-DB_PORT=5432
-AI_CHAT_ENDPOINT=http://localhost:8001
-AI_CHAT_ENDPOINT_2=http://localhost:8001
-AI_CHAT_ENDPOINT_3=http://localhost:8001
-AI_CHAT_ENDPOINT_4=http://localhost:8001
-AI_CHAT_ENDPOINT_5=http://localhost:8001
-OLLAMA_URL=http://localhost:11434
+```bash
+uvicorn ai_server:app --app-dir "AI+RAG" --host 127.0.0.1 --port 8001
 ```
 
-Bypassing the retrieval
------------------------
+Open the frontend locally and configure its API base URL to the Django address used by your environment. The current frontend contains a hard-coded development tunnel URL; it must be replaced with a local or environment-specific endpoint before use.
 
-Set `RAG_ENABLED=false` for the AI service: the FAISS store, the embedding model and the
-reranker are never loaded, the prompt is built without a "Relevant documents" section and the
-service starts without `faiss` or `sentence-transformers` installed. The chat keeps working, it
-just answers without the company documents.
+## LLM and retrieval configuration
 
-Tests
------
+- `LLM_PROVIDER=ollama` selects the local Ollama runtime by default.
+- `LLM_PROVIDER=openrouter` selects the OpenRouter provider and requires an API key.
+- `RAG_ENABLED=false` bypasses FAISS retrieval and allows the AI service to run without the retrieval assets.
+- Provider/model settings and service timeouts are controlled through environment variables. See the configuration table and examples in the previous project documentation and inspect the current Compose file before starting services.
 
+## Tests
+
+```bash
+# Django application tests (requires a reachable PostgreSQL database).
+python manage.py test app_1
+
+# AI service tests.
+python -m unittest discover -s "AI+RAG/tests" -t "AI+RAG"
 ```
-pip install -r requirements-django.txt          # Django dependencies
-pip install -r "AI+RAG/requirements-test.txt"  # AI service test dependencies
 
-python manage.py test app_1                                  # Django suite, needs a live PostgreSQL
-python -m unittest discover -s "AI+RAG/tests" -t "AI+RAG"   # AI service suite, no database needed
-```
+The Django and AI-service suites are separate because they have different runtime dependencies.
+
+## Safety, privacy, and deployment status
+
+This software must not be presented or used as a therapist, diagnostic system, medical device, employee-performance evaluator, or emergency-response service.
+
+- It does not provide diagnosis, treatment, or professional mental-health care.
+- Do not use it to make employment, promotion, disciplinary, or other consequential decisions.
+- Do not enter real employee case histories, health details, or other sensitive personal information into an unreviewed deployment.
+- Do not rely on the escalation workflow to detect or manage crises; a human support process must exist independently.
+- Organizational summaries should not be called anonymous unless the implementation and re-identification risks have been independently assessed.
+
+**Deployment blocker:** the current repository snapshot includes development-only Django settings, including `DEBUG = True` and a wildcard `ALLOWED_HOSTS` entry, and the AI service is unauthenticated. The frontend also contains a hard-coded tunnel URL. These must be addressed and independently reviewed before any public or sensitive-data deployment. The local Compose bindings do not make the application production-safe.
+
+## License
+
+No root-level `LICENSE` file is currently present. Until an explicit license is added, reuse and redistribution permissions should not be assumed.
