@@ -98,7 +98,7 @@ jobs:
           done
           curl --fail http://127.0.0.1:4173/ >/dev/null
 
-      - name: Capture the manager home, team roster, and two subordinate views
+      - name: Capture the manager home, assessment workspace, team roster, and two subordinate views
         run: |
           python scripts/capture_manager_screenshots.py \
             --frontend-url http://127.0.0.1:4173/ \
@@ -148,6 +148,7 @@ jobs:
           git add \
             README.md \
             docs/screenshots/mindspace-manager-home.png \
+            docs/screenshots/mindspace-manager-assessment.png \
             docs/screenshots/mindspace-manager-team-overview.png \
             docs/screenshots/mindspace-sanjay-team.png \
             docs/screenshots/mindspace-pooja-team.png
