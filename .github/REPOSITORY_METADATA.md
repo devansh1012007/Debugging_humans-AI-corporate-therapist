@@ -12,4 +12,6 @@ Django and FastAPI prototype exploring AI-assisted workplace wellbeing workflows
 `django`, `fastapi`, `python`, `ollama`, `llm`, `faiss`, `rag`, `workplace-wellbeing`, `postgresql`, `ai-prototype`, `web-application`
 
 ## Website
-Use only a stable public product/demo URL. For an application handling sensitive or experimental workflows, do not advertise a demo as production-ready.
+https://aicorporatetherapist.vercel.app/
+
+This is a prototype URL, not a production or clinical service. Keep the safety and privacy limitations prominent in the README.
