@@ -11,17 +11,21 @@ This repository is a **prototype**, not a clinical product or a production-ready
 
 ## Manager workspace preview
 
-These screenshots are captured from the application running locally in CI, signed in as the seeded engineering manager **Arjun Singh**. **Every name and record shown is synthetic developer/demo data.** The manager view shows the manager's own demo dashboard and team-level aggregate summaries for direct reports. It does not expose subordinate chat transcripts or individual psychometric/clinical assessment records.
+These screenshots are captured from the locally running app while signed in as the synthetic engineering manager **Arjun Singh**. **Every name and record is fictional CI demo data.** The assessment report and trend history belong only to this demo manager account. Direct-report views contain team-level aggregates only; no subordinate assessment records or chat transcripts are seeded or displayed.
 
 ### Manager dashboard
 
 ![MindSpace manager dashboard with synthetic developer data](docs/screenshots/mindspace-manager-home.png)
 
-### Manager assessment workspace
+### Manager assessment report
 
-![MindSpace manager assessment page showing the empty demo state](docs/screenshots/mindspace-manager-assessment.png)
+![Synthetic manager assessment report](docs/screenshots/mindspace-manager-assessment.png)
 
-The assessment page is shown in its genuine empty state. The screenshot fixture deliberately does not fabricate psychometric scores or clinical-looking results; no subordinate assessment data is exposed.
+This is a deliberately synthetic fixture for demonstrating the personal assessment UI. It is not a diagnosis, validated screening result, or clinical recommendation. The assessment belongs only to the demo manager account; subordinate assessment records are not seeded or shown.
+
+### Assessment history
+
+![Synthetic assessment history and trend charts](docs/screenshots/mindspace-manager-assessment-history.png)
 
 ### Team overview and direct reports
 
