@@ -98,7 +98,7 @@ jobs:
           done
           curl --fail http://127.0.0.1:4173/ >/dev/null
 
-      - name: Capture the manager home, assessment workspace, team roster, and two subordinate views
+      - name: Capture the manager home, own synthetic assessment report/history, team roster, and two aggregate subordinate views
         run: |
           python scripts/capture_manager_screenshots.py \
             --frontend-url http://127.0.0.1:4173/ \
@@ -126,6 +126,16 @@ jobs:
 
           ![MindSpace manager dashboard with synthetic developer data](docs/screenshots/mindspace-manager-home.png)
 
+          ### Manager assessment report
+
+          ![Synthetic manager assessment report](docs/screenshots/mindspace-manager-assessment.png)
+
+          This is a deliberately synthetic fixture for demonstrating the personal assessment UI. It is not a diagnosis, validated screening result, or clinical recommendation. The assessment belongs only to the demo manager account; subordinate assessment records are not seeded or shown.
+
+          ### Assessment history
+
+          ![Synthetic assessment history and trend charts](docs/screenshots/mindspace-manager-assessment-history.png)
+
           ### Team overview and direct reports
 
           ![Manager team overview and direct-report roster](docs/screenshots/mindspace-manager-team-overview.png)
@@ -149,6 +159,7 @@ jobs:
             README.md \
             docs/screenshots/mindspace-manager-home.png \
             docs/screenshots/mindspace-manager-assessment.png \
+            docs/screenshots/mindspace-manager-assessment-history.png \
             docs/screenshots/mindspace-manager-team-overview.png \
             docs/screenshots/mindspace-sanjay-team.png \
             docs/screenshots/mindspace-pooja-team.png
