@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS django
+FROM python:3.13-slim AS django
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
@@ -23,7 +23,7 @@ CMD ["gunicorn", "backend_AI_Corporate_therapist.wsgi:application", "--bind", "0
 
 # The AI service image.  It adds the retrieval stack, which is only imported
 # when RAG_ENABLED=true.
-FROM python:3.12-slim AS ai
+FROM python:3.13-slim AS ai
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
