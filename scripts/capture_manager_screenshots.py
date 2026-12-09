@@ -98,6 +98,22 @@ def main() -> None:
             animations="disabled",
         )
 
+        # Capture the manager's own assessment workspace. The isolated demo
+        # intentionally has no psychometric records, so this shows the real
+        # empty state rather than inventing clinical-looking scores.
+        assessment_view = page.get_by_role("button", name=re.compile("Assessment"))
+        if assessment_view.count() == 0:
+            page.locator("aside button").first.click()
+            assessment_view.wait_for(state="visible", timeout=10000)
+        assessment_view.click()
+        page.get_by_role("heading", name="Psychometric Assessment").wait_for(
+            state="visible", timeout=30000
+        )
+        page.get_by_role("heading", name="No Assessment Data").wait_for(
+            state="visible", timeout=15000
+        )
+        save(page, output_dir / "mindspace-manager-assessment.png")
+
         # Expand the app navigation so the team path is clearly visible.
         team_view = page.get_by_role("button", name=re.compile("Team View"))
         if team_view.count() == 0:
@@ -161,6 +177,7 @@ def main() -> None:
 
     expected = [
         "mindspace-manager-home.png",
+        "mindspace-manager-assessment.png",
         "mindspace-manager-team-overview.png",
         "mindspace-sanjay-team.png",
         "mindspace-pooja-team.png",
