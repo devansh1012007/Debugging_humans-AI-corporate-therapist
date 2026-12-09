@@ -9,11 +9,25 @@ MindSpace is an experimental web application exploring AI-assisted workplace wel
 
 This repository is a **prototype**, not a clinical product or a production-ready employee monitoring system.
 
-## Public prototype preview
+## Manager workspace preview
 
-The following image is a browser capture of the currently published Vercel prototype. The page is shown for portfolio context only; it does not imply production, clinical, privacy, or security readiness. Review the limitations and deployment blockers below before using the application.
+These screenshots are captured from the application running locally in CI, signed in as the seeded engineering manager **Arjun Singh**. **Every name and record shown is synthetic developer/demo data.** The manager view shows the manager's own demo dashboard and team-level aggregate summaries for direct reports. It does not expose subordinate chat transcripts or individual psychometric/clinical assessment records.
 
-![MindSpace public prototype landing page](docs/screenshots/mindspace-public-prototype.png)
+### Manager dashboard
+
+![MindSpace manager dashboard with synthetic developer data](docs/screenshots/mindspace-manager-home.png)
+
+### Team overview and direct reports
+
+![Manager team overview and direct-report roster](docs/screenshots/mindspace-manager-team-overview.png)
+
+### Direct report — Microservices
+
+![Aggregated Microservices team view](docs/screenshots/mindspace-sanjay-team.png)
+
+### Direct report — API Gateway
+
+![Aggregated API Gateway team view](docs/screenshots/mindspace-pooja-team.png)
 
 ## Product intent
 
