@@ -1,0 +1,59 @@
+name: Capture MindSpace README screenshot
+
+on:
+  push:
+    paths:
+      - ".github/workflows/readme-screenshot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mindspace-readme-screenshot
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install Chromium
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Capture the public prototype page
+        run: |
+          python scripts/capture_public_page.py \
+            https://aicorporatetherapist.vercel.app/ \
+            docs/screenshots/mindspace-public-prototype.png
+      - name: Embed screenshot in README
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("README.md"); s=p.read_text(encoding="utf-8")
+          block="""## Public prototype preview
+
+          The following image is a browser capture of the currently published Vercel prototype. The page is shown for portfolio context only; it does not imply production, clinical, privacy, or security readiness. Review the limitations and deployment blockers below before using the application.
+
+          ![MindSpace public prototype landing page](docs/screenshots/mindspace-public-prototype.png)
+
+          """
+          if "docs/screenshots/mindspace-public-prototype.png" not in s:
+              marker="## Product intent"
+              if marker not in s: raise SystemExit("README insertion point missing")
+              s=s.replace(marker,block+marker,1)
+              p.write_text(s,encoding="utf-8")
+          PY
+      - name: Commit screenshot and README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/mindspace-public-prototype.png README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "docs: add public MindSpace prototype screenshot"
+          git push
